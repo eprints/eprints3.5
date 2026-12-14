@@ -1,5 +1,5 @@
 use strict;
-use Test::More tests => 9;
+use Test::More tests => 21;
 
 BEGIN { use_ok( "EPrints" ); }
 BEGIN { use_ok( "EPrints::Test" ); }
@@ -64,6 +64,77 @@ do {
 };
 
 &cleanup();
+
+# LIST cache regression tests.
+foreach my $dataset_name ( "eprint", "subject" )
+{
+	my $src_dataset = $session->dataset( $dataset_name );
+
+	foreach my $size ( 0, 1, 499, 500, 501, 2834 )
+	{
+		my @ids;
+
+		if( $dataset_name eq "eprint" )
+		{
+			@ids = map { $_ % 97 + 1 } (1..$size);
+		}
+		else
+		{
+			my @examples = (
+				"ROOT",
+				"Physics",
+				"A-123",
+				"O'Reilly",
+				'double"quote',
+				'back\slash',
+				"with space",
+			);
+
+			@ids = map {
+				$examples[($_ - 1) % scalar(@examples)]
+			} (1..$size);
+		}
+
+		my $cachemap = $dataset->create_dataobj( {
+			oneshot => 'TRUE',
+		} );
+
+		$cachemap->create_sql_table( $src_dataset );
+
+		$database->_cache_from_LIST(
+			$cachemap,
+			$src_dataset,
+			"LIST",
+			undef,
+			\@ids
+		);
+
+		my $table = $database->quote_identifier(
+			$cachemap->get_sql_table_name
+		);
+
+		my $sth = $database->prepare(
+			"SELECT * FROM ".$table." ORDER BY pos"
+		);
+
+		$sth->execute;
+
+		my $rows = $sth->fetchall_arrayref;
+
+		my @expected = map {
+			[$_ + 1, $ids[$_]]
+		} (0..$#ids);
+
+		is_deeply(
+			$rows,
+			\@expected,
+			"LIST cache: $dataset_name, $size records"
+		);
+
+		$sth->finish;
+		$cachemap->remove;
+	}
+}
 
 $session->terminate;
 

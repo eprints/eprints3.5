@@ -892,6 +892,48 @@ sub index_name
 	return undef;
 }
 
+# Populate LIST caches using batched INSERT statements.
+sub _cache_from_LIST
+{
+	my( $self, $cachemap, $dataset, $srctable, $order, $list ) = @_;
+
+	return unless @$list;
+
+	my $cache_table = $self->quote_identifier(
+		$cachemap->get_sql_table_name
+	);
+
+	my $batch_size = 500;
+	my $total = scalar @$list;
+	my %statements;
+
+	for( my $offset = 0; $offset < $total; $offset += $batch_size )
+	{
+		my $count = $total - $offset;
+		$count = $batch_size if $count > $batch_size;
+
+		if( !defined $statements{$count} )
+		{
+			my $sql = "INSERT INTO ".$cache_table." VALUES ".
+				join( ",", ("(?,?)") x $count );
+
+			$statements{$count} = $self->prepare( $sql );
+		}
+
+		my @values;
+
+		for( my $i = $offset; $i < $offset + $count; ++$i )
+		{
+			push @values, $i + 1, $list->[$i];
+		}
+
+		my $sth = $statements{$count};
+
+		$sth->execute( @values )
+			or EPrints::abort( $sth->errstr );
+	}
+}
+
 sub _create_table
 {
 	my( $self, $table, $primary_key, $columns ) = @_;
