@@ -378,6 +378,7 @@ sub cache
 		$self->{session}->get_database->drop_cache( $self->{cache_id} );
 
 		$self->{cache_id} = $new_cache_id;
+		$self->{ids} = undef;
 	}
 }
 
