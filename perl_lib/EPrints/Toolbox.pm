@@ -316,7 +316,7 @@ sub _aux_tool_searchEprint
 	my @kids = $xml->documentElement->getChildNodes;
 
 	my $order = $xml->documentElement->getAttribute( "order" );
-	$order = undef if $order eq "";
+	$order = undef if !defined($order) || $order eq "";
 
 	my $condition_top = undef;
 	foreach my $kid ( @kids )
@@ -341,7 +341,14 @@ sub _aux_tool_searchEprint
 		return( 1, [ $error ] );
 	}
 
-	return( 0, $conditions->process( $opts{session} ), $order );
+	return(
+                0,
+                $conditions->process(
+                        session => $opts{session},
+                        dataset => $dataset,
+                ),
+                $order
+        );
 }
 	
 
